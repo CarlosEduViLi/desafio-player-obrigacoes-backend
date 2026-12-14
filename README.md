@@ -1,4 +1,4 @@
-# Sistema de Gerenciamento de Obrigações — Backend
+# Sistema de Gerenciamento de Obrigações - Backend
 
 API do desafio técnico da Grupo Player para gerenciar obrigações de empresas clientes de um escritório de contabilidade.
 
