@@ -1,0 +1,43 @@
+name: Backend CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: obrigacoes_test
+          MYSQL_USER: obrigacoes
+          MYSQL_PASSWORD: obrigacoes_test
+          MYSQL_ROOT_PASSWORD: root_test
+        ports:
+          - "3306:3306"
+        options: >-
+          --health-cmd="mysqladmin ping --host=127.0.0.1 --protocol=TCP"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=20
+    env:
+      DB_URL: jdbc:mysql://127.0.0.1:3306/obrigacoes_test
+      DB_USER: obrigacoes
+      DB_PASSWORD: obrigacoes_test
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          java-version: "21"
+          distribution: temurin
+          cache: maven
+      - name: Compilar e testar
+        run: ./mvnw -B verify
