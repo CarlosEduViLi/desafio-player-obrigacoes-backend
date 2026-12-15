@@ -1,0 +1,57 @@
+package br.com.desafioplayer.obrigacoes.acesso;
+
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.RequestCacheConfigurer;
+import org.springframework.security.crypto.factory.PasswordEncoderFactories;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+
+@Configuration(proxyBeanMethods = false)
+class ConfiguracaoSeguranca {
+
+    @Bean
+    PasswordEncoder codificadorDeSenhas() {
+        return PasswordEncoderFactories.createDelegatingPasswordEncoder();
+    }
+
+    @Bean
+    SecurityFilterChain seguranca(HttpSecurity http, ContaService contas, PasswordEncoder senhas) throws Exception {
+        DaoAuthenticationProvider provedor = new DaoAuthenticationProvider(contas);
+        provedor.setPasswordEncoder(senhas);
+
+        return http
+                .authenticationProvider(provedor)
+                .requestCache(RequestCacheConfigurer::disable)
+                .exceptionHandling(erros -> erros.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+                .authorizeHttpRequests(rotas -> rotas
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/sessao/csrf").permitAll()
+                        .requestMatchers("/api/acessos/**").hasRole("ADMINISTRADOR")
+                        .requestMatchers(HttpMethod.GET, "/api/sessao", "/api/empresas", "/api/empresas/*",
+                                "/api/usuarios", "/api/usuarios/*", "/api/obrigacoes", "/api/obrigacoes/*",
+                                "/api/obrigacoes/*/anexos", "/api/obrigacoes/*/anexos/*").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/empresas", "/api/usuarios").hasRole("ADMINISTRADOR")
+                        .requestMatchers(HttpMethod.PUT, "/api/empresas/*", "/api/usuarios/*").hasRole("ADMINISTRADOR")
+                        .requestMatchers(HttpMethod.POST, "/api/obrigacoes", "/api/obrigacoes/*/anexos").authenticated()
+                        .requestMatchers(HttpMethod.PUT, "/api/obrigacoes/*").authenticated()
+                        .requestMatchers(HttpMethod.PATCH, "/api/obrigacoes/*/status").authenticated()
+                        .anyRequest().denyAll())
+                .formLogin(login -> login
+                        .loginPage("/api/sessao/login")
+                        .loginProcessingUrl("/api/sessao/login")
+                        .successHandler((requisicao, resposta, autenticacao) -> resposta.setStatus(HttpServletResponse.SC_NO_CONTENT))
+                        .failureHandler((requisicao, resposta, excecao) -> resposta.setStatus(HttpServletResponse.SC_UNAUTHORIZED))
+                        .permitAll())
+                .logout(logout -> logout.logoutUrl("/api/sessao/sair")
+                        .logoutSuccessHandler((requisicao, resposta, autenticacao) -> resposta.setStatus(HttpServletResponse.SC_NO_CONTENT)))
+                .build();
+    }
+}

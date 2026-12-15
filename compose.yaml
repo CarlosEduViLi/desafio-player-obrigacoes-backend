@@ -23,15 +23,24 @@ services:
 
   api:
     build: .
+    container_name: api
     depends_on:
       db:
         condition: service_healthy
     environment:
       DB_URL: "jdbc:mysql://db:3306/${MYSQL_DATABASE}"
       DB_USER: "${MYSQL_USER}"
-      DB_PASSWORD: "${MYSQL_PASSWORD}"
+      MYSQL_PASSWORD:
+      APP_ADMIN_LOGIN:
+      APP_ADMIN_SENHA:
+      ANEXOS_DIRETORIO: /app/anexos
+      ANEXOS_TAMANHO_MAXIMO:
+      ANEXOS_REQUISICAO_MAXIMA:
     ports:
       - "127.0.0.1:${API_PORT:-8080}:8080"
+    volumes:
+      - anexos_data:/app/anexos
 
 volumes:
   mysql_data:
+  anexos_data:
