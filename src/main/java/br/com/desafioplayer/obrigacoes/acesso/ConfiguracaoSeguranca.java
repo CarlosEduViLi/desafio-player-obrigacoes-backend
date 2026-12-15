@@ -34,15 +34,21 @@ class ConfiguracaoSeguranca {
                 .authorizeHttpRequests(rotas -> rotas
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/sessao/csrf").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/sessao/cadastro").permitAll()
                         .requestMatchers("/api/acessos/**").hasRole("ADMINISTRADOR")
+                        .requestMatchers(HttpMethod.GET, "/api/usuarios", "/api/usuarios/*")
+                        .hasAnyRole("ADMINISTRADOR", "FUNCIONARIO")
                         .requestMatchers(HttpMethod.GET, "/api/sessao", "/api/empresas", "/api/empresas/*",
-                                "/api/usuarios", "/api/usuarios/*", "/api/obrigacoes", "/api/obrigacoes/*",
+                                "/api/obrigacoes", "/api/obrigacoes/*",
                                 "/api/obrigacoes/*/anexos", "/api/obrigacoes/*/anexos/*").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/empresas", "/api/usuarios").hasRole("ADMINISTRADOR")
                         .requestMatchers(HttpMethod.PUT, "/api/empresas/*", "/api/usuarios/*").hasRole("ADMINISTRADOR")
-                        .requestMatchers(HttpMethod.POST, "/api/obrigacoes", "/api/obrigacoes/*/anexos").authenticated()
-                        .requestMatchers(HttpMethod.PUT, "/api/obrigacoes/*").authenticated()
-                        .requestMatchers(HttpMethod.PATCH, "/api/obrigacoes/*/status").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/obrigacoes", "/api/obrigacoes/*/anexos")
+                        .hasAnyRole("ADMINISTRADOR", "FUNCIONARIO")
+                        .requestMatchers(HttpMethod.PUT, "/api/obrigacoes/*")
+                        .hasAnyRole("ADMINISTRADOR", "FUNCIONARIO")
+                        .requestMatchers(HttpMethod.PATCH, "/api/obrigacoes/*/status")
+                        .hasAnyRole("ADMINISTRADOR", "FUNCIONARIO")
                         .anyRequest().denyAll())
                 .formLogin(login -> login
                         .loginPage("/api/sessao/login")

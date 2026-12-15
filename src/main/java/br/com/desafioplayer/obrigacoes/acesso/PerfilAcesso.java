@@ -2,5 +2,6 @@ package br.com.desafioplayer.obrigacoes.acesso;
 
 public enum PerfilAcesso {
     ADMINISTRADOR,
-    FUNCIONARIO
+    FUNCIONARIO,
+    GESTOR_EMPRESA
 }

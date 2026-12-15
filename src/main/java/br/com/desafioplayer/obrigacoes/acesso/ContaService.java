@@ -27,16 +27,19 @@ class ContaService implements UserDetailsService, ApplicationRunner {
     private static final Pattern LOGIN_VALIDO = Pattern.compile(FORMATO_LOGIN);
 
     private final ContaRepository contas;
+    private final SolicitacaoAcessoRepository solicitacoes;
     private final PasswordEncoder senhas;
     private final String adminLogin;
     private final String adminSenha;
 
     ContaService(
             ContaRepository contas,
+            SolicitacaoAcessoRepository solicitacoes,
             PasswordEncoder senhas,
             @Value("${APP_ADMIN_LOGIN:}") String adminLogin,
             @Value("${APP_ADMIN_SENHA:}") String adminSenha) {
         this.contas = contas;
+        this.solicitacoes = solicitacoes;
         this.senhas = senhas;
         this.adminLogin = adminLogin;
         this.adminSenha = adminSenha;
@@ -55,7 +58,7 @@ class ContaService implements UserDetailsService, ApplicationRunner {
             contas.criarAdministradorSeAusente(login, codificarSenha(adminSenha));
         }
         if (contas.buscarCredencial(login).orElseThrow().perfil() != PerfilAcesso.ADMINISTRADOR) {
-            throw new IllegalStateException("APP_ADMIN_LOGIN já pertence a um funcionário.");
+            throw new IllegalStateException("APP_ADMIN_LOGIN já pertence a outra conta.");
         }
     }
 
@@ -81,7 +84,7 @@ class ContaService implements UserDetailsService, ApplicationRunner {
         String senhaHash = codificarSenha(senha);
         long id;
         try {
-            id = contas.criarFuncionario(loginNormalizado, senhaHash);
+            id = contas.criarConta(loginNormalizado, senhaHash, PerfilAcesso.FUNCIONARIO);
         } catch (DuplicateKeyException erro) {
             throw new ConflitoDeNegocioException("O login informado já está em uso.");
         }
@@ -96,6 +99,52 @@ class ContaService implements UserDetailsService, ApplicationRunner {
         validarEmpresas(empresas);
         contas.substituirEmpresas(id, empresas);
         return resposta(funcionario);
+    }
+
+    public void solicitarCadastro(String login, String senha, PerfilAcesso perfil, String empresaInformada) {
+        if (perfil == PerfilAcesso.ADMINISTRADOR) {
+            throw new DadosInvalidosException("Selecione Funcionário ou Gestor de empresa.");
+        }
+        String empresa = empresaInformada == null ? "" : empresaInformada.strip();
+        if (perfil == PerfilAcesso.GESTOR_EMPRESA && empresa.isBlank()) {
+            throw new DadosInvalidosException("Informe a empresa que você representa.");
+        }
+        String loginNormalizado = normalizar(login);
+        String senhaHash = codificarSenha(senha);
+        if (contas.buscarCredencial(loginNormalizado).isEmpty()) {
+            solicitacoes.criarSeAusente(loginNormalizado, senhaHash, perfil, empresa);
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<SolicitacaoAcessoRepository.SolicitacaoResposta> listarSolicitacoes() {
+        return solicitacoes.listar();
+    }
+
+    @Transactional
+    public void aprovarSolicitacao(long id, Set<Long> empresas) {
+        ContaRepository.Credencial solicitacao = solicitacoes.bloquear(id)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Solicitação de acesso não encontrada."));
+        if (solicitacao.perfil() == PerfilAcesso.GESTOR_EMPRESA && empresas.size() != 1) {
+            throw new DadosInvalidosException("Selecione uma única empresa para o gestor.");
+        }
+        if (!contas.todasAsEmpresasEstaoAtivas(empresas)) {
+            throw new ConflitoDeNegocioException("Selecione apenas empresas ativas.");
+        }
+        long contaId;
+        try {
+            contaId = contas.criarConta(solicitacao.login(), solicitacao.senhaHash(), solicitacao.perfil());
+        } catch (DuplicateKeyException erro) {
+            throw new ConflitoDeNegocioException("O login informado já está em uso.");
+        }
+        contas.substituirEmpresas(contaId, empresas);
+        solicitacoes.remover(id);
+    }
+
+    public void recusarSolicitacao(long id) {
+        if (!solicitacoes.remover(id)) {
+            throw new RecursoNaoEncontradoException("Solicitação de acesso não encontrada.");
+        }
     }
 
     private void validarEmpresas(Set<Long> empresas) {

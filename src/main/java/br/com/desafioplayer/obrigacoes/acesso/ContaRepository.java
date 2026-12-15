@@ -41,14 +41,15 @@ class ContaRepository {
                 .update();
     }
 
-    long criarFuncionario(String login, String senhaHash) {
+    long criarConta(String login, String senhaHash, PerfilAcesso perfil) {
         GeneratedKeyHolder chave = new GeneratedKeyHolder();
         jdbc.sql("""
                 INSERT INTO contas_acesso (login, senha_hash, perfil)
-                VALUES (:login, :senha, 'FUNCIONARIO')
+                VALUES (:login, :senha, :perfil)
                 """)
                 .param("login", login)
                 .param("senha", senhaHash)
+                .param("perfil", perfil.name())
                 .update(chave, "id");
         return chave.getKey().longValue();
     }
@@ -117,6 +118,14 @@ class ContaRepository {
                 .param("empresas", empresas)
                 .query(Long.class).single();
         return quantidade == empresas.size();
+    }
+
+    boolean todasAsEmpresasEstaoAtivas(Set<Long> empresas) {
+        return jdbc.sql("""
+                SELECT id FROM empresas
+                WHERE id IN (:empresas) AND situacao = 'ATIVO'
+                FOR SHARE
+                """).param("empresas", empresas).query(Long.class).list().size() == empresas.size();
     }
 
     void substituirEmpresas(long contaId, Set<Long> empresas) {

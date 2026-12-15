@@ -4,6 +4,7 @@ import static br.com.desafioplayer.obrigacoes.cadastro.SituacaoCadastro.ATIVO;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -154,6 +155,85 @@ class AcessoApiTests {
                 .andExpect(status().isNotFound());
     }
 
+    @Test
+    void cadastroPublicoExigeAprovacaoEIsolaGestorNaEmpresaAutorizada() throws Exception {
+        String login = "gestor-teste";
+        String cadastro = """
+                {"login":"%s","senha":"%s","perfil":"GESTOR_EMPRESA","empresaInformada":"Empresa A"}
+                """.formatted(login, SENHA);
+        mvc.perform(post("/api/sessao/cadastro").contentType(MediaType.APPLICATION_JSON).content(cadastro))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/sessao/cadastro").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(cadastro.replace("GESTOR_EMPRESA", "ADMINISTRADOR")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/sessao/cadastro").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(cadastro))
+                .andExpect(status().isAccepted());
+        mvc.perform(post("/api/sessao/cadastro").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(cadastro.replace(SENHA, "Outra senha de teste segura")))
+                .andExpect(status().isAccepted());
+        assertThat(contas.buscarCredencial(login)).isEmpty();
+        mvc.perform(post("/api/sessao/login").with(csrf()).param("username", login).param("password", SENHA))
+                .andExpect(status().isUnauthorized());
+
+        String solicitacoes = "/api/acessos/solicitacoes";
+        var admin = user("administrador-teste").roles("ADMINISTRADOR");
+        String pendentes = mvc.perform(get(solicitacoes).with(admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].empresaInformada").value("Empresa A"))
+                .andExpect(jsonPath("$[0].senhaHash").doesNotExist())
+                .andReturn().getResponse().getContentAsString();
+        Number id = JsonPath.read(pendentes, "$[0].id");
+        String aprovacao = solicitacoes + "/" + id + "/aprovar";
+        long inativa = empresas.cadastrar("Empresa inativa para aprovação", null).id();
+        mvc.perform(put(aprovacao).with(user("funcionario-teste").roles("FUNCIONARIO")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"empresaIds\":[%d]}".formatted(empresaA)))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(aprovacao).with(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"empresaIds\":[%d,%d]}".formatted(empresaA, empresaB)))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put(aprovacao).with(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"empresaIds\":[%d]}".formatted(inativa)))
+                .andExpect(status().isConflict());
+        mvc.perform(put(aprovacao).with(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"empresaIds\":[%d]}".formatted(empresaA)))
+                .andExpect(status().isNoContent());
+        mvc.perform(get(solicitacoes).with(admin)).andExpect(jsonPath("$.length()").value(0));
+
+        MockHttpSession sessao = entrar(login);
+        mvc.perform(get("/api/sessao").session(sessao)).andExpect(jsonPath("$.perfil").value("GESTOR_EMPRESA"));
+        mvc.perform(get("/api/empresas").session(sessao))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(empresaA));
+        mvc.perform(get("/api/empresas/" + empresaB).session(sessao)).andExpect(status().isNotFound());
+        mvc.perform(get(OBRIGACOES + "/" + obrigacaoA).session(sessao)).andExpect(status().isOk());
+        mvc.perform(get(OBRIGACOES + "/" + obrigacaoB).session(sessao)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/usuarios").session(sessao)).andExpect(status().isForbidden());
+        mvc.perform(put(OBRIGACOES + "/" + obrigacaoA).session(sessao).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(dadosObrigacao(empresaA)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void funcionarioPodeSolicitarAcessoEAdministradorPodeRecusar() throws Exception {
+        String login = "funcionario-para-recusar";
+        mvc.perform(post("/api/sessao/cadastro").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"login":"%s","senha":"%s","perfil":"FUNCIONARIO"}
+                                """.formatted(login, SENHA)))
+                .andExpect(status().isAccepted());
+        String caminho = "/api/acessos/solicitacoes";
+        var admin = user("administrador-teste").roles("ADMINISTRADOR");
+        String resposta = mvc.perform(get(caminho).with(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].perfil").value("FUNCIONARIO"))
+                .andReturn().getResponse().getContentAsString();
+        Number id = JsonPath.read(resposta, "$[0].id");
+        mvc.perform(delete(caminho + "/" + id).with(admin).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get(caminho).with(admin)).andExpect(jsonPath("$.length()").value(0));
+        assertThat(contas.buscarCredencial(login)).isEmpty();
+    }
+
     private long criarFuncionario() throws Exception {
         String resposta = mvc.perform(post(FUNCIONARIOS)
                         .with(user("administrador-teste").roles("ADMINISTRADOR")).with(csrf())
@@ -170,10 +250,14 @@ class AcessoApiTests {
     }
 
     private MockHttpSession entrar() throws Exception {
+        return entrar(LOGIN);
+    }
+
+    private MockHttpSession entrar(String login) throws Exception {
         return (MockHttpSession) mvc.perform(post("/api/sessao/login")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_FORM_URLENCODED)
-                        .param("username", LOGIN)
+                        .param("username", login)
                         .param("password", SENHA))
                 .andExpect(status().isNoContent())
                 .andReturn().getRequest().getSession(false);

@@ -77,6 +77,12 @@ try {
 
 Uma consulta sem sessão retorna `401`. A tentativa de um funcionário entrar em uma rota administrativa retorna `403`. A consulta ou a alteração de uma obrigação de outra empresa retorna `404`, inclusive pela URL direta. Enviar `empresaIds: []` revoga todas as liberações do funcionário, inclusive para sessões abertas. Para encerrar a própria sessão, use `Invoke-Api Post '/sessao/sair'`.
 
+## Solicitar acesso pelo frontend
+
+Na tela de login do Flutter, **Solicitar acesso** aceita pedidos de funcionários e de gestores de empresa. O administrador analisa os pedidos na aba **Solicitações** e escolhe a empresa ativa que o gestor poderá consultar ou as empresas ativas que o funcionário poderá acessar.
+
+A API recebe o pedido em `POST /api/sessao/cadastro`, com proteção CSRF. O administrador lista os pedidos em `GET /api/acessos/solicitacoes`, aprova em `PUT /api/acessos/solicitacoes/{id}/aprovar` enviando `empresaIds`, ou recusa em `DELETE /api/acessos/solicitacoes/{id}`. A credencial só passa a autenticar depois da aprovação. Gestores consultam os dados da empresa liberada. A criação de contas administrativas é feita pela configuração inicial do backend.
+
 ## Testar empresas
 
 | Método | Rota | Comportamento |
