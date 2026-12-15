@@ -1,5 +1,7 @@
 package br.com.desafioplayer.obrigacoes.acesso;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -18,16 +20,28 @@ class ContaRepository {
 
     Optional<Credencial> buscarCredencial(String login) {
         return jdbc.sql("""
-                SELECT login, senha_hash, perfil
+                SELECT id, login, senha_hash, perfil, ativa, versao_sessao
                 FROM contas_acesso
                 WHERE login = :login
                 """)
                 .param("login", login)
                 .query((linha, numero) -> new Credencial(
+                        linha.getLong("id"),
                         linha.getString("login"),
                         linha.getString("senha_hash"),
-                        PerfilAcesso.valueOf(linha.getString("perfil"))))
+                        PerfilAcesso.valueOf(linha.getString("perfil")),
+                        linha.getBoolean("ativa"),
+                        linha.getLong("versao_sessao")))
                 .optional();
+    }
+
+    boolean sessaoAtiva(long id, long versaoSessao) {
+        return jdbc.sql("""
+                SELECT EXISTS (
+                    SELECT 1 FROM contas_acesso
+                    WHERE id = :id AND ativa AND versao_sessao = :versaoSessao
+                )
+                """).param("id", id).param("versaoSessao", versaoSessao).query(Boolean.class).single();
     }
 
     void criarAdministradorSeAusente(String login, String senhaHash) {
@@ -54,27 +68,41 @@ class ContaRepository {
         return chave.getKey().longValue();
     }
 
-    List<Funcionario> listarFuncionarios() {
+    List<Conta> listarContas() {
         return jdbc.sql("""
-                SELECT id, login
-                FROM contas_acesso
-                WHERE perfil = 'FUNCIONARIO'
+                SELECT id, login, perfil, ativa FROM contas_acesso
+                WHERE perfil <> 'ADMINISTRADOR'
                 ORDER BY id
-                """)
-                .query(Funcionario.class)
-                .list();
+                """).query(ContaRepository::lerConta).list();
     }
 
-    Optional<Funcionario> bloquearFuncionario(long id) {
+    Optional<Conta> bloquearConta(long id) {
         return jdbc.sql("""
-                SELECT id, login
-                FROM contas_acesso
-                WHERE id = :id AND perfil = 'FUNCIONARIO'
+                SELECT id, login, perfil, ativa FROM contas_acesso
+                WHERE id = :id AND perfil <> 'ADMINISTRADOR'
                 FOR UPDATE
-                """)
-                .param("id", id)
-                .query(Funcionario.class)
-                .optional();
+                """).param("id", id).query(ContaRepository::lerConta).optional();
+    }
+
+    Optional<Conta> bloquearConta(String login) {
+        return jdbc.sql("""
+                SELECT id, login, perfil, ativa FROM contas_acesso
+                WHERE login = :login AND perfil <> 'ADMINISTRADOR'
+                FOR UPDATE
+                """).param("login", login).query(ContaRepository::lerConta).optional();
+    }
+
+    private static Conta lerConta(ResultSet linha, int numero) throws SQLException {
+        return new Conta(linha.getLong("id"), linha.getString("login"),
+                PerfilAcesso.valueOf(linha.getString("perfil")), linha.getBoolean("ativa"));
+    }
+
+    void alterarSituacao(long id, boolean ativa) {
+        jdbc.sql("""
+                UPDATE contas_acesso
+                SET ativa = :ativa, versao_sessao = versao_sessao + 1
+                WHERE id = :id AND ativa <> :ativa
+                """).param("id", id).param("ativa", ativa).update();
     }
 
     List<Long> listarEmpresas(long contaId) {
@@ -91,7 +119,7 @@ class ContaRepository {
                 SELECT vinculo.empresa_id
                 FROM contas_empresas vinculo
                 JOIN contas_acesso conta ON conta.id = vinculo.conta_id
-                WHERE conta.login = :login
+                WHERE conta.login = :login AND conta.ativa
                 ORDER BY vinculo.empresa_id
                 """).param("login", login).query(Long.class).list();
     }
@@ -102,7 +130,7 @@ class ContaRepository {
                     SELECT 1
                     FROM contas_empresas vinculo
                     JOIN contas_acesso conta ON conta.id = vinculo.conta_id
-                    WHERE conta.login = :login AND vinculo.empresa_id = :empresaId
+                    WHERE conta.login = :login AND conta.ativa AND vinculo.empresa_id = :empresaId
                 )
                 """)
                 .param("login", login)
@@ -121,6 +149,9 @@ class ContaRepository {
     }
 
     boolean todasAsEmpresasEstaoAtivas(Set<Long> empresas) {
+        if (empresas.isEmpty()) {
+            return true;
+        }
         return jdbc.sql("""
                 SELECT id FROM empresas
                 WHERE id IN (:empresas) AND situacao = 'ATIVO'
@@ -128,19 +159,21 @@ class ContaRepository {
                 """).param("empresas", empresas).query(Long.class).list().size() == empresas.size();
     }
 
+    void vincularEmpresa(long contaId, long empresaId) {
+        jdbc.sql("INSERT INTO contas_empresas (conta_id, empresa_id) VALUES (:contaId, :empresaId)")
+                .param("contaId", contaId).param("empresaId", empresaId).update();
+    }
+
     void substituirEmpresas(long contaId, Set<Long> empresas) {
         jdbc.sql("DELETE FROM contas_empresas WHERE conta_id = :contaId").param("contaId", contaId).update();
         for (Long empresaId : empresas) {
-            jdbc.sql("INSERT INTO contas_empresas (conta_id, empresa_id) VALUES (:contaId, :empresaId)")
-                    .param("contaId", contaId)
-                    .param("empresaId", empresaId)
-                    .update();
+            vincularEmpresa(contaId, empresaId);
         }
     }
 
-    record Credencial(String login, String senhaHash, PerfilAcesso perfil) {
+    record Credencial(long id, String login, String senhaHash, PerfilAcesso perfil, boolean ativa, long versaoSessao) {
     }
 
-    record Funcionario(long id, String login) {
+    record Conta(long id, String login, PerfilAcesso perfil, boolean ativa) {
     }
 }

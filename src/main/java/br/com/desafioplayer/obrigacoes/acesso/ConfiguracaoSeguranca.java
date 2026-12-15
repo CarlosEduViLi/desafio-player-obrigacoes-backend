@@ -13,6 +13,7 @@ import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.csrf.CsrfFilter;
 
 @Configuration(proxyBeanMethods = false)
 class ConfiguracaoSeguranca {
@@ -29,12 +30,14 @@ class ConfiguracaoSeguranca {
 
         return http
                 .authenticationProvider(provedor)
+                .addFilterBefore(new SessaoAtivaFilter(contas), CsrfFilter.class)
                 .requestCache(RequestCacheConfigurer::disable)
                 .exceptionHandling(erros -> erros.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .authorizeHttpRequests(rotas -> rotas
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/sessao/csrf").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/sessao/cadastro").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/sessao/convite").hasAnyRole("FUNCIONARIO", "GESTOR_EMPRESA")
                         .requestMatchers("/api/acessos/**").hasRole("ADMINISTRADOR")
                         .requestMatchers(HttpMethod.GET, "/api/usuarios", "/api/usuarios/*")
                         .hasAnyRole("ADMINISTRADOR", "FUNCIONARIO")

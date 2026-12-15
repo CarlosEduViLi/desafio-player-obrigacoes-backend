@@ -4,6 +4,7 @@ import br.com.desafioplayer.obrigacoes.erro.ConflitoDeNegocioException;
 import br.com.desafioplayer.obrigacoes.erro.DadosInvalidosException;
 import br.com.desafioplayer.obrigacoes.erro.RecursoNaoEncontradoException;
 import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -12,7 +13,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -27,19 +27,14 @@ class ContaService implements UserDetailsService, ApplicationRunner {
     private static final Pattern LOGIN_VALIDO = Pattern.compile(FORMATO_LOGIN);
 
     private final ContaRepository contas;
-    private final SolicitacaoAcessoRepository solicitacoes;
     private final PasswordEncoder senhas;
     private final String adminLogin;
     private final String adminSenha;
 
-    ContaService(
-            ContaRepository contas,
-            SolicitacaoAcessoRepository solicitacoes,
-            PasswordEncoder senhas,
+    ContaService(ContaRepository contas, PasswordEncoder senhas,
             @Value("${APP_ADMIN_LOGIN:}") String adminLogin,
             @Value("${APP_ADMIN_SENHA:}") String adminSenha) {
         this.contas = contas;
-        this.solicitacoes = solicitacoes;
         this.senhas = senhas;
         this.adminLogin = adminLogin;
         this.adminSenha = adminSenha;
@@ -64,86 +59,84 @@ class ContaService implements UserDetailsService, ApplicationRunner {
 
     @Override
     public UserDetails loadUserByUsername(String username) {
-        ContaRepository.Credencial conta = contas.buscarCredencial(normalizar(username))
+        return contas.buscarCredencial(normalizar(username)).map(ContaPrincipal::new)
                 .orElseThrow(() -> new UsernameNotFoundException("Credenciais inválidas."));
-        return User.withUsername(conta.login())
-                .password(conta.senhaHash())
-                .roles(conta.perfil().name())
-                .build();
+    }
+
+    boolean sessaoAtiva(ContaPrincipal conta) {
+        return contas.sessaoAtiva(conta.id(), conta.versaoSessao());
+    }
+
+    public ContaResposta criarConta(String login, String senha, PerfilAcesso perfil) {
+        var conta = inserirConta(login, senha, perfil);
+        return new ContaResposta(conta.id(), conta.login(), perfil, true, List.of());
+    }
+
+    @Transactional(readOnly = true)
+    public List<ContaResposta> listarContas() {
+        return contas.listarContas().stream()
+                .map(conta -> new ContaResposta(conta.id(), conta.login(), conta.perfil(), conta.ativa(),
+                        contas.listarEmpresas(conta.id())))
+                .toList();
+    }
+
+    @Transactional
+    public void alterarSituacao(long id, boolean ativa) {
+        bloquearConta(id);
+        contas.alterarSituacao(id, ativa);
+    }
+
+    @Transactional
+    public void alterarVinculos(long id, Set<Long> empresas) {
+        var conta = bloquearConta(id);
+        if (conta.perfil() == PerfilAcesso.GESTOR_EMPRESA && empresas.size() > 1) {
+            throw new DadosInvalidosException("Selecione no máximo uma empresa para o gestor.");
+        }
+        var novos = new HashSet<>(empresas);
+        novos.removeAll(contas.listarEmpresas(id));
+        if (!contas.todasAsEmpresasEstaoAtivas(novos)) {
+            throw new ConflitoDeNegocioException("Selecione apenas empresas ativas para novos vínculos.");
+        }
+        contas.substituirEmpresas(id, empresas);
     }
 
     @Transactional(readOnly = true)
     public List<FuncionarioResposta> listarFuncionarios() {
-        return contas.listarFuncionarios().stream().map(this::resposta).toList();
+        return contas.listarContas().stream().filter(c -> c.perfil() == PerfilAcesso.FUNCIONARIO)
+                .map(this::respostaFuncionario).toList();
     }
 
     @Transactional
     public FuncionarioResposta criarFuncionario(String login, String senha, Set<Long> empresas) {
         validarEmpresas(empresas);
-        String loginNormalizado = normalizar(login);
-        String senhaHash = codificarSenha(senha);
-        long id;
-        try {
-            id = contas.criarConta(loginNormalizado, senhaHash, PerfilAcesso.FUNCIONARIO);
-        } catch (DuplicateKeyException erro) {
-            throw new ConflitoDeNegocioException("O login informado já está em uso.");
-        }
-        contas.substituirEmpresas(id, empresas);
-        return resposta(new ContaRepository.Funcionario(id, loginNormalizado));
+        var conta = inserirConta(login, senha, PerfilAcesso.FUNCIONARIO);
+        contas.substituirEmpresas(conta.id(), empresas);
+        return respostaFuncionario(conta);
     }
 
     @Transactional
     public FuncionarioResposta alterarEmpresas(long id, Set<Long> empresas) {
-        ContaRepository.Funcionario funcionario = contas.bloquearFuncionario(id)
+        var funcionario = contas.bloquearConta(id).filter(c -> c.perfil() == PerfilAcesso.FUNCIONARIO)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Conta de funcionário %d não encontrada.".formatted(id)));
         validarEmpresas(empresas);
         contas.substituirEmpresas(id, empresas);
-        return resposta(funcionario);
+        return respostaFuncionario(funcionario);
     }
 
-    public void solicitarCadastro(String login, String senha, PerfilAcesso perfil, String empresaInformada) {
-        if (perfil == PerfilAcesso.ADMINISTRADOR) {
-            throw new DadosInvalidosException("Selecione Funcionário ou Gestor de empresa.");
-        }
-        String empresa = empresaInformada == null ? "" : empresaInformada.strip();
-        if (perfil == PerfilAcesso.GESTOR_EMPRESA && empresa.isBlank()) {
-            throw new DadosInvalidosException("Informe a empresa que você representa.");
-        }
+    private ContaRepository.Conta bloquearConta(long id) {
+        return contas.bloquearConta(id)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Conta %d não encontrada.".formatted(id)));
+    }
+
+    private ContaRepository.Conta inserirConta(String login, String senha, PerfilAcesso perfil) {
+        perfil.validarPerfilDeCadastro();
         String loginNormalizado = normalizar(login);
         String senhaHash = codificarSenha(senha);
-        if (contas.buscarCredencial(loginNormalizado).isEmpty()) {
-            solicitacoes.criarSeAusente(loginNormalizado, senhaHash, perfil, empresa);
-        }
-    }
-
-    @Transactional(readOnly = true)
-    public List<SolicitacaoAcessoRepository.SolicitacaoResposta> listarSolicitacoes() {
-        return solicitacoes.listar();
-    }
-
-    @Transactional
-    public void aprovarSolicitacao(long id, Set<Long> empresas) {
-        ContaRepository.Credencial solicitacao = solicitacoes.bloquear(id)
-                .orElseThrow(() -> new RecursoNaoEncontradoException("Solicitação de acesso não encontrada."));
-        if (solicitacao.perfil() == PerfilAcesso.GESTOR_EMPRESA && empresas.size() != 1) {
-            throw new DadosInvalidosException("Selecione uma única empresa para o gestor.");
-        }
-        if (!contas.todasAsEmpresasEstaoAtivas(empresas)) {
-            throw new ConflitoDeNegocioException("Selecione apenas empresas ativas.");
-        }
-        long contaId;
         try {
-            contaId = contas.criarConta(solicitacao.login(), solicitacao.senhaHash(), solicitacao.perfil());
+            long id = contas.criarConta(loginNormalizado, senhaHash, perfil);
+            return new ContaRepository.Conta(id, loginNormalizado, perfil, true);
         } catch (DuplicateKeyException erro) {
             throw new ConflitoDeNegocioException("O login informado já está em uso.");
-        }
-        contas.substituirEmpresas(contaId, empresas);
-        solicitacoes.remover(id);
-    }
-
-    public void recusarSolicitacao(long id) {
-        if (!solicitacoes.remover(id)) {
-            throw new RecursoNaoEncontradoException("Solicitação de acesso não encontrada.");
         }
     }
 
@@ -160,8 +153,8 @@ class ContaService implements UserDetailsService, ApplicationRunner {
         return senhas.encode(senha);
     }
 
-    private FuncionarioResposta resposta(ContaRepository.Funcionario funcionario) {
-        return new FuncionarioResposta(funcionario.id(), funcionario.login(), contas.listarEmpresas(funcionario.id()));
+    private FuncionarioResposta respostaFuncionario(ContaRepository.Conta conta) {
+        return new FuncionarioResposta(conta.id(), conta.login(), contas.listarEmpresas(conta.id()));
     }
 
     private String normalizar(String login) {
@@ -169,5 +162,8 @@ class ContaService implements UserDetailsService, ApplicationRunner {
     }
 
     record FuncionarioResposta(long id, String login, List<Long> empresaIds) {
+    }
+
+    record ContaResposta(long id, String login, PerfilAcesso perfil, boolean ativa, List<Long> empresaIds) {
     }
 }

@@ -25,7 +25,7 @@ O `.env` fica fora do Git. O volume `mysql_data` guarda os registros, e `anexos_
 
 ## Entrar e liberar empresas
 
-Somente a equipe do escritório tem contas de acesso. O administrador gerencia empresas, responsáveis e contas de funcionários. O funcionário consulta as empresas liberadas para ele, consulta os responsáveis da equipe e cadastra, consulta, edita e muda o status de obrigações das empresas autorizadas. O cadastro de um responsável pode existir independentemente de uma conta de acesso.
+O administrador gerencia empresas, responsáveis e contas de funcionários e gestores. O funcionário com vínculo consulta os responsáveis da equipe e cadastra, consulta, edita e muda o status de obrigações nas empresas autorizadas. O gestor consulta os dados da empresa liberada. O cadastro de um responsável pode existir independentemente de uma conta de acesso.
 
 As rotas de negócio usam uma sessão. No PowerShell, obtenha o token CSRF, entre com as credenciais do `.env` e atualize o token após a autenticação.
 
@@ -77,11 +77,17 @@ try {
 
 Uma consulta sem sessão retorna `401`. A tentativa de um funcionário entrar em uma rota administrativa retorna `403`. A consulta ou a alteração de uma obrigação de outra empresa retorna `404`, inclusive pela URL direta. Enviar `empresaIds: []` revoga todas as liberações do funcionário, inclusive para sessões abertas. Para encerrar a própria sessão, use `Invoke-Api Post '/sessao/sair'`.
 
-## Solicitar acesso pelo frontend
+## Cadastro e convites
 
-Na tela de login do Flutter, **Solicitar acesso** aceita pedidos de funcionários e de gestores de empresa. O administrador analisa os pedidos na aba **Solicitações** e escolhe a empresa ativa que o gestor poderá consultar ou as empresas ativas que o funcionário poderá acessar.
+Na tela de login do Flutter, **Criar conta** oferece os perfis Funcionário e Gestor de empresa. A conta pode entrar assim que é criada e recebe os vínculos por convite ou pelo painel **Contas e acessos**. A configuração inicial do backend continua responsável pela conta de administrador.
 
-A API recebe o pedido em `POST /api/sessao/cadastro`, com proteção CSRF. O administrador lista os pedidos em `GET /api/acessos/solicitacoes`, aprova em `PUT /api/acessos/solicitacoes/{id}/aprovar` enviando `empresaIds`, ou recusa em `DELETE /api/acessos/solicitacoes/{id}`. A credencial só passa a autenticar depois da aprovação. Gestores consultam os dados da empresa liberada. A criação de contas administrativas é feita pela configuração inicial do backend.
+- `POST /api/sessao/cadastro` cria a conta com `login`, `senha` e `perfil` (`FUNCIONARIO` ou `GESTOR_EMPRESA`).
+- `POST /api/acessos/convites` é uma operação administrativa. Recebe `empresaId` e `perfil` e devolve o código para uso único em até 48 horas. A empresa precisa estar ativa.
+- `POST /api/sessao/convite` recebe `codigo` e vincula a empresa do convite à conta autenticada de perfil compatível.
+- Em `/api/acessos/contas`, o administrador lista ou cria contas. O recurso `/{id}/situacao` recebe por PUT o campo `ativa` e invalida sessões anteriores quando a situação muda. O recurso `/{id}/empresas` recebe por PUT a lista `empresaIds`, inclusive vazia para revogar todos os vínculos. Gestores podem ter uma empresa.
+- As operações de escrita exigem CSRF. O backend verifica os vínculos em cada consulta e operação da empresa, mesmo durante uma sessão aberta.
+
+A migration V8 preserva contas e vínculos existentes e converte as solicitações anteriores em contas que já podem entrar, com acesso inicial sem empresa vinculada.
 
 ## Testar empresas
 

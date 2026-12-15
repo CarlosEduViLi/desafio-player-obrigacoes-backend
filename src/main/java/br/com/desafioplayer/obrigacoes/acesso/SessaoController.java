@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -21,9 +22,13 @@ import org.springframework.web.bind.annotation.RestController;
 class SessaoController {
 
     private final ContaService contas;
+    private final AcessoEmpresas acessos;
+    private final ConviteService convites;
 
-    SessaoController(ContaService contas) {
+    SessaoController(ContaService contas, AcessoEmpresas acessos, ConviteService convites) {
         this.contas = contas;
+        this.acessos = acessos;
+        this.convites = convites;
     }
 
     @GetMapping("/csrf")
@@ -39,28 +44,34 @@ class SessaoController {
                 .map(autoridade -> PerfilAcesso.valueOf(autoridade.substring("ROLE_".length())))
                 .findFirst()
                 .orElseThrow();
-        return new Sessao(autenticacao.getName(), perfil);
+        return new Sessao(autenticacao.getName(), perfil, acessos.listarEmpresas(autenticacao));
     }
 
     @PostMapping("/cadastro")
-    @ResponseStatus(HttpStatus.ACCEPTED)
-    void solicitarCadastro(@Valid @RequestBody Cadastro cadastro) {
-        contas.solicitarCadastro(cadastro.login(), cadastro.senha(), cadastro.perfil(), cadastro.empresaInformada());
+    @ResponseStatus(HttpStatus.CREATED)
+    void cadastrar(@Valid @RequestBody Cadastro cadastro) {
+        contas.criarConta(cadastro.login(), cadastro.senha(), cadastro.perfil());
     }
 
-    record Sessao(String login, PerfilAcesso perfil) {
+    @PostMapping("/convite")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void resgatarConvite(@Valid @RequestBody Resgate dados, Authentication autenticacao) {
+        convites.resgatar(autenticacao.getName(), dados.codigo());
     }
 
-    record Cadastro(
-            @NotBlank(message = "Informe o login.")
+    record Sessao(String login, PerfilAcesso perfil, List<Long> empresaIds) {
+    }
+
+    record Cadastro(@NotBlank(message = "Informe o login.")
             @Pattern(regexp = ContaService.FORMATO_LOGIN, message = "Use de 3 a 100 letras, números, pontos, hífens ou sublinhados.")
             String login,
-            @NotNull(message = "Informe a senha.")
-            @Size(max = 72, message = "A senha deve ter até 72 caracteres.")
+            @NotNull(message = "Informe a senha.") @Size(max = 72, message = "A senha deve ter até 72 caracteres.")
             String senha,
-            @NotNull(message = "Informe o perfil solicitado.")
-            PerfilAcesso perfil,
-            @Size(max = 160, message = "A empresa informada deve ter até 160 caracteres.")
-            String empresaInformada) {
+            @NotNull(message = "Informe o perfil.") PerfilAcesso perfil) {
+    }
+
+    record Resgate(@NotBlank(message = "Informe o convite.")
+            @Pattern(regexp = ConviteService.FORMATO_CODIGO, message = "Confira o código do convite.")
+            String codigo) {
     }
 }
