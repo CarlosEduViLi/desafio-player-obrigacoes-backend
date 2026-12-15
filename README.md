@@ -1,6 +1,6 @@
 # Gerenciamento de Obrigações — Backend
 
-API REST em Java 21 e Spring Boot, com Maven Wrapper, MySQL e Flyway. As migrations em `src/main/resources/db/migration/` são executadas na inicialização. O Hibernate valida o esquema, e o Docker Compose aguarda o MySQL responder antes de iniciar a API.
+API REST do desafio técnico do Grupo Player, em Java 21 e Spring Boot, com Maven Wrapper, MySQL e Flyway. As migrations em `src/main/resources/db/migration/` são executadas na inicialização. O Hibernate valida o esquema, e o Docker Compose aguarda o MySQL responder antes de iniciar a API.
 
 ## Executar localmente
 
