@@ -45,7 +45,8 @@ public class EmpresaController {
     }
 
     @PutMapping("/{id}")
-    public EmpresaResposta editar(@PathVariable long id, @Valid @RequestBody Edicao dados) {
+    public EmpresaResposta editar(@PathVariable long id, @Valid @RequestBody Edicao dados, Authentication autenticacao) {
+        servico.consultar(id, autenticacao);
         return servico.editar(id, dados.nome(), dados.situacao());
     }
 

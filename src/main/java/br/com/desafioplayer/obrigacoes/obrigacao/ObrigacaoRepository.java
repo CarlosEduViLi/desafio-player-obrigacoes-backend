@@ -13,6 +13,8 @@ interface ObrigacaoRepository extends JpaRepository<Obrigacao, Long> {
 
     List<Obrigacao> findAllByEmpresaIdIn(List<Long> empresaIds, Sort sort);
 
+    List<Obrigacao> findAllByEmpresaIdInAndResponsavelId(List<Long> empresaIds, long responsavelId, Sort sort);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from Obrigacao o where o.id = :id")
     Optional<Obrigacao> buscarParaEdicao(@Param("id") long id);

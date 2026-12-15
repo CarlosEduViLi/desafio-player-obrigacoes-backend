@@ -1,10 +1,8 @@
 package br.com.desafioplayer.obrigacoes.usuario;
 
 import br.com.desafioplayer.obrigacoes.cadastro.SituacaoCadastro;
+import java.util.List;
 
-public record UsuarioResposta(long id, String nome, SituacaoCadastro situacao) {
-
-    static UsuarioResposta de(Usuario usuario) {
-        return new UsuarioResposta(usuario.getId(), usuario.getNome(), usuario.getSituacao());
-    }
+public record UsuarioResposta(long id, String nome, SituacaoCadastro situacao,
+        List<Long> empresaIds, String login, boolean podeEditar) {
 }

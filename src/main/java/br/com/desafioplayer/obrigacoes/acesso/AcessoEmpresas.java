@@ -32,4 +32,13 @@ public class AcessoEmpresas {
     public boolean podeAcessar(Authentication autenticacao, long empresaId) {
         return administrador(autenticacao) || contas.temAcessoEmpresa(autenticacao.getName(), empresaId);
     }
+
+    public boolean responsavel(Authentication autenticacao) {
+        return autenticacao.getAuthorities().stream()
+                .anyMatch(permissao -> "ROLE_FUNCIONARIO".equals(permissao.getAuthority()));
+    }
+
+    public Long responsavelId(Authentication autenticacao) {
+        return contas.buscarResponsavelAtivo(autenticacao.getName()).orElse(null);
+    }
 }

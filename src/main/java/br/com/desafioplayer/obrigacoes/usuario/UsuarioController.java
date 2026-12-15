@@ -8,6 +8,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.net.URI;
 import java.util.List;
+import java.util.Set;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,32 +34,34 @@ public class UsuarioController {
     @GetMapping
     public List<UsuarioResposta> listar(Authentication autenticacao) {
         acessos.exigirVinculoParaConsultarResponsaveis(autenticacao);
-        return servico.listar();
+        return servico.listar(autenticacao);
     }
 
     @GetMapping("/{id}")
     public UsuarioResposta consultar(@PathVariable long id, Authentication autenticacao) {
         acessos.exigirVinculoParaConsultarResponsaveis(autenticacao);
-        return servico.consultar(id);
+        return servico.consultar(id, autenticacao);
     }
 
     @PostMapping
-    public ResponseEntity<UsuarioResposta> cadastrar(@Valid @RequestBody Cadastro dados) {
-        UsuarioResposta usuario = servico.cadastrar(dados.nome(), dados.situacao());
+    public ResponseEntity<UsuarioResposta> cadastrar(@Valid @RequestBody Cadastro dados, Authentication autenticacao) {
+        UsuarioResposta usuario = servico.salvar(null, dados.nome(), dados.situacao(), dados.empresaIds(), dados.login(), dados.senha(), autenticacao);
         URI endereco = URI.create("/api/usuarios/" + usuario.id());
         return ResponseEntity.created(endereco).body(usuario);
     }
 
     @PutMapping("/{id}")
-    public UsuarioResposta editar(@PathVariable long id, @Valid @RequestBody Edicao dados) {
-        return servico.editar(id, dados.nome(), dados.situacao());
+    public UsuarioResposta editar(@PathVariable long id, @Valid @RequestBody Edicao dados, Authentication autenticacao) {
+        return servico.salvar(id, dados.nome(), dados.situacao(), dados.empresaIds(), dados.login(), dados.senha(), autenticacao);
     }
 
     record Cadastro(
             @NotBlank(message = "Informe o nome do usuário.")
             @Size(max = 150, message = "O nome do usuário deve ter até 150 caracteres.")
             String nome,
-            SituacaoCadastro situacao) {
+            SituacaoCadastro situacao, Set<@NotNull Long> empresaIds,
+            @Size(max = 100, message = "Use até 100 caracteres no login.") String login,
+            @Size(max = 72, message = "Esta senha é muito longa. Escolha uma senha mais curta.") String senha) {
     }
 
     record Edicao(
@@ -66,6 +69,8 @@ public class UsuarioController {
             @Size(max = 150, message = "O nome do usuário deve ter até 150 caracteres.")
             String nome,
             @NotNull(message = "Informe a situação do usuário.")
-            SituacaoCadastro situacao) {
+            SituacaoCadastro situacao, Set<@NotNull Long> empresaIds,
+            @Size(max = 100, message = "Use até 100 caracteres no login.") String login,
+            @Size(max = 72, message = "Esta senha é muito longa. Escolha uma senha mais curta.") String senha) {
     }
 }

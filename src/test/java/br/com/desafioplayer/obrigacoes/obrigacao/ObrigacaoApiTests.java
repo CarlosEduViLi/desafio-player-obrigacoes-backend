@@ -47,7 +47,7 @@ class ObrigacaoApiTests {
     @BeforeEach
     void prepararVinculosAtivos() {
         empresaId = empresas.cadastrar("Empresa da obrigação", ATIVO).id();
-        responsavelId = usuarios.cadastrar("Responsável da obrigação", ATIVO).id();
+        responsavelId = usuarios.cadastrar("Responsável da obrigação", ATIVO, java.util.Set.of(empresaId)).id();
     }
 
     @Test
@@ -97,7 +97,7 @@ class ObrigacaoApiTests {
     void rejeitaEmpresaEResponsavelInativosNoCadastroENaTrocaDeVinculo() throws Exception {
         String endereco = cadastrarPendente();
         long empresaInativa = empresas.cadastrar("Empresa inativa", INATIVO).id();
-        long responsavelInativo = usuarios.cadastrar("Responsável inativo", INATIVO).id();
+        long responsavelInativo = usuarios.cadastrar("Responsável inativo", INATIVO, java.util.Set.of(empresaId)).id();
 
         cadastrarComVinculos(empresaInativa, responsavelId).andExpect(status().isConflict());
         cadastrarComVinculos(empresaId, responsavelInativo).andExpect(status().isConflict());
@@ -131,7 +131,7 @@ class ObrigacaoApiTests {
                 .andExpect(jsonPath("$.empresaId").value(empresaId))
                 .andExpect(jsonPath("$.responsavelId").value(responsavelId));
 
-        long novoResponsavel = usuarios.cadastrar("Novo responsável", ATIVO).id();
+        long novoResponsavel = usuarios.cadastrar("Novo responsável", ATIVO, java.util.Set.of(empresaId)).id();
         mvc.perform(put(endereco)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)

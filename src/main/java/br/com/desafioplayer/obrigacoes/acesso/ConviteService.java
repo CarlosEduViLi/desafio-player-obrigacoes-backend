@@ -54,9 +54,6 @@ class ConviteService {
         verificarEmpresaAtiva(convite.empresaId());
         var empresas = contas.listarEmpresas(conta.id());
         if (!empresas.contains(convite.empresaId())) {
-            if (conta.perfil() == PerfilAcesso.GESTOR_EMPRESA && !empresas.isEmpty()) {
-                throw new ConflitoDeNegocioException("A conta de gestor já tem uma empresa vinculada.");
-            }
             contas.vincularEmpresa(conta.id(), convite.empresaId());
         }
         convites.marcarUso(hash, conta.id());

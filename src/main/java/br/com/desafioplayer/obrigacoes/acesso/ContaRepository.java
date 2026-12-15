@@ -18,6 +18,28 @@ class ContaRepository {
         this.jdbc = jdbc;
     }
 
+    Optional<Long> buscarResponsavelAtivo(String login) {
+        return jdbc.sql("""
+                SELECT u.id FROM contas_acesso c JOIN usuarios u ON u.id = c.usuario_id
+                WHERE c.login = :login AND c.ativa AND u.situacao = 'ATIVO'
+                """).param("login", login).query(Long.class).optional();
+    }
+
+    Long responsavelDaConta(long contaId) {
+        return jdbc.sql("SELECT usuario_id FROM contas_acesso WHERE id = :id AND usuario_id IS NOT NULL")
+                .param("id", contaId).query(Long.class).optional().orElse(null);
+    }
+
+    void vincularResponsavel(long contaId, Long usuarioId) {
+        jdbc.sql("UPDATE contas_acesso SET usuario_id = :usuario, versao_sessao = versao_sessao + 1 WHERE id = :id")
+                .param("usuario", usuarioId, java.sql.Types.BIGINT).param("id", contaId).update();
+    }
+
+    List<Long> empresasDoResponsavel(long usuarioId) {
+        return jdbc.sql("SELECT empresa_id FROM usuarios_empresas WHERE usuario_id = :id ORDER BY empresa_id")
+                .param("id", usuarioId).query(Long.class).list();
+    }
+
     Optional<Credencial> buscarCredencial(String login) {
         return jdbc.sql("""
                 SELECT id, login, senha_hash, perfil, ativa, versao_sessao
@@ -120,6 +142,10 @@ class ContaRepository {
                 FROM contas_empresas vinculo
                 JOIN contas_acesso conta ON conta.id = vinculo.conta_id
                 WHERE conta.login = :login AND conta.ativa
+                  AND (conta.perfil <> 'FUNCIONARIO' OR EXISTS (
+                      SELECT 1 FROM usuarios u JOIN usuarios_empresas ue ON ue.usuario_id = u.id
+                      WHERE u.id = conta.usuario_id AND u.situacao = 'ATIVO'
+                        AND ue.empresa_id = vinculo.empresa_id))
                 ORDER BY vinculo.empresa_id
                 """).param("login", login).query(Long.class).list();
     }
@@ -131,6 +157,10 @@ class ContaRepository {
                     FROM contas_empresas vinculo
                     JOIN contas_acesso conta ON conta.id = vinculo.conta_id
                     WHERE conta.login = :login AND conta.ativa AND vinculo.empresa_id = :empresaId
+                      AND (conta.perfil <> 'FUNCIONARIO' OR EXISTS (
+                          SELECT 1 FROM usuarios u JOIN usuarios_empresas ue ON ue.usuario_id = u.id
+                          WHERE u.id = conta.usuario_id AND u.situacao = 'ATIVO'
+                            AND ue.empresa_id = vinculo.empresa_id))
                 )
                 """)
                 .param("login", login)

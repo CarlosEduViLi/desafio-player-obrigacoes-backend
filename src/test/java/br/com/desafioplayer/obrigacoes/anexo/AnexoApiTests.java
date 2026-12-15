@@ -61,6 +61,7 @@ class AnexoApiTests {
     private Path diretorio;
 
     private long empresaA;
+    private long responsavelId;
     private long obrigacaoA;
     private long obrigacaoB;
     private String chaveParaVerificarAposRollback;
@@ -71,7 +72,7 @@ class AnexoApiTests {
                 "admin-teste", null, AuthorityUtils.createAuthorityList("ROLE_ADMINISTRADOR"));
         empresaA = empresas.cadastrar("Empresa A de anexos", ATIVO).id();
         long empresaB = empresas.cadastrar("Empresa B de anexos", ATIVO).id();
-        long responsavelId = usuarios.cadastrar("Responsável de anexos", ATIVO).id();
+        responsavelId = usuarios.cadastrar("Responsável de anexos", ATIVO, java.util.Set.of(empresaA, empresaB)).id();
         obrigacaoA = obrigacoes.cadastrar(new ObrigacaoDados("Obrigação A", null, empresaA, responsavelId), administrador).id();
         obrigacaoB = obrigacoes.cadastrar(new ObrigacaoDados("Obrigação B", null, empresaB, responsavelId), administrador).id();
     }
@@ -139,7 +140,14 @@ class AnexoApiTests {
                                 """.formatted(empresaA)))
                 .andExpect(status().isCreated());
 
+        long contaId = banco.sql("SELECT id FROM contas_acesso WHERE login = 'teste.anexos'").query(Long.class).single();
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/acessos/contas/" + contaId + "/responsavel")
+                        .with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"responsavelId\":" + responsavelId + "}"))
+                .andExpect(status().isNoContent());
         var funcionario = user("teste.anexos").roles("FUNCIONARIO");
+        banco.sql("DELETE FROM contas_empresas WHERE conta_id = :id AND empresa_id <> :empresa")
+                .param("id", contaId).param("empresa", empresaA).update();
         mvc.perform(multipart(rotaAnexos(obrigacaoA)).file(arquivo("permitido.txt", new byte[] {5}))
                         .with(funcionario).with(csrf()))
                 .andExpect(status().isCreated());

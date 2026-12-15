@@ -75,7 +75,7 @@ class ValidacaoTextoApiTests {
     @Test
     void permiteEmojisEmTitulosEDescricoesDasObrigacoes() throws Exception {
         long empresa = empresas.cadastrar("Empresa de teste", SituacaoCadastro.ATIVO).id();
-        long responsavel = usuarios.cadastrar("Responsável de teste", SituacaoCadastro.ATIVO).id();
+        long responsavel = usuarios.cadastrar("Responsável de teste", SituacaoCadastro.ATIVO, java.util.Set.of(empresa)).id();
         String dados = """
                 {"titulo":"Conferir documentos 📋","descricao":"Aguardando retorno ✅",
                  "empresaId":%d,"responsavelId":%d}

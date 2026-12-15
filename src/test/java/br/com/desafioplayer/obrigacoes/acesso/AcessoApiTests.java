@@ -70,7 +70,7 @@ class AcessoApiTests {
                 "administrador-teste", null, AuthorityUtils.createAuthorityList("ROLE_ADMINISTRADOR"));
         empresaA = empresas.cadastrar("Empresa A de teste", ATIVO).id();
         empresaB = empresas.cadastrar("Empresa B de teste", ATIVO).id();
-        responsavel = usuarios.cadastrar("Responsável de teste de acesso", ATIVO).id();
+        responsavel = usuarios.cadastrar("Responsável de teste de acesso", ATIVO, java.util.Set.of(empresaA, empresaB)).id();
         obrigacaoA = obrigacoes.cadastrar(new ObrigacaoDados("Obrigação A", null, empresaA, responsavel), administrador).id();
         obrigacaoB = obrigacoes.cadastrar(new ObrigacaoDados("Obrigação B", null, empresaB, responsavel), administrador).id();
     }
@@ -113,7 +113,9 @@ class AcessoApiTests {
 
     @Test
     void permissaoValeParaEdicaoStatusTransferenciaERevogacaoNaMesmaSessao() throws Exception {
-        long funcionarioId = criarFuncionario();
+        cadastrar(LOGIN, "GESTOR_EMPRESA");
+        long funcionarioId = contas.buscarCredencial(LOGIN).orElseThrow().id();
+        contas.substituirEmpresas(funcionarioId, java.util.Set.of(empresaA));
         MockHttpSession sessao = entrar();
 
         mvc.perform(put(OBRIGACOES + "/" + obrigacaoA)
@@ -140,13 +142,13 @@ class AcessoApiTests {
                 .andExpect(status().isNotFound());
         mvc.perform(get(FUNCIONARIOS).session(sessao)).andExpect(status().isForbidden());
 
-        mvc.perform(put(FUNCIONARIOS + "/" + funcionarioId + "/empresas")
+        mvc.perform(put("/api/acessos/contas/" + funcionarioId + "/empresas")
                         .with(user("administrador-teste").roles("ADMINISTRADOR")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"empresaIds":[]}
                                 """))
-                .andExpect(status().isOk());
+                .andExpect(status().isNoContent());
 
         mvc.perform(get(OBRIGACOES).session(sessao))
                 .andExpect(status().isOk())
@@ -178,6 +180,12 @@ class AcessoApiTests {
         String codigo = convite(empresaA, "FUNCIONARIO");
         mvc.perform(resgatar(sessao, codigo)).andExpect(status().isNoContent());
         mvc.perform(resgatar(sessao, codigo)).andExpect(status().isNotFound());
+        long contaPublica = contas.buscarCredencial("inscricao-teste").orElseThrow().id();
+        mvc.perform(put("/api/acessos/contas/" + contaPublica + "/responsavel").with(admin).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"responsavelId\":" + responsavel + "}"))
+                .andExpect(status().isNoContent());
+        sessao = entrar("inscricao-teste");
+        contas.substituirEmpresas(contaPublica, java.util.Set.of(empresaA));
         mvc.perform(get("/api/sessao").session(sessao)).andExpect(jsonPath("$.empresaIds[0]").value(empresaA));
         mvc.perform(get("/api/usuarios").session(sessao)).andExpect(status().isOk());
         mvc.perform(get("/api/obrigacoes/" + obrigacaoA).session(sessao)).andExpect(status().isOk());
@@ -192,7 +200,7 @@ class AcessoApiTests {
     }
 
     @Test
-    void conviteSoPodeSerUsadoPeloPerfilCertoEGestorConsultaUmaEmpresa() throws Exception {
+    void conviteRespeitaPerfilEGestorGerenciaVariasEmpresas() throws Exception {
         cadastrar("gestor-teste", "GESTOR_EMPRESA");
         cadastrar("funcionario-teste-convite", "FUNCIONARIO");
         MockHttpSession gestor = entrar("gestor-teste");
@@ -200,15 +208,15 @@ class AcessoApiTests {
         String codigoA = convite(empresaA, "GESTOR_EMPRESA");
         mvc.perform(resgatar(funcionario, codigoA)).andExpect(status().isForbidden());
         mvc.perform(resgatar(gestor, codigoA)).andExpect(status().isNoContent());
-        mvc.perform(resgatar(gestor, convite(empresaB, "GESTOR_EMPRESA"))).andExpect(status().isConflict());
+        mvc.perform(resgatar(gestor, convite(empresaB, "GESTOR_EMPRESA"))).andExpect(status().isNoContent());
         mvc.perform(get("/api/empresas").session(gestor))
-                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[0].id").value(empresaA));
-        mvc.perform(get("/api/empresas/" + empresaB).session(gestor)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/empresas/" + empresaB).session(gestor)).andExpect(status().isOk());
         mvc.perform(get("/api/obrigacoes/" + obrigacaoA).session(gestor)).andExpect(status().isOk());
         mvc.perform(put("/api/obrigacoes/" + obrigacaoA).session(gestor).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(dadosObrigacao(empresaA)))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isOk());
     }
 
     @Test
@@ -274,6 +282,7 @@ class AcessoApiTests {
                 .andExpect(jsonPath("$.senhaHash").doesNotExist())
                 .andReturn().getResponse().getContentAsString();
         Number id = JsonPath.read(resposta, "$.id");
+        contas.vincularResponsavel(id.longValue(), responsavel);
         return id.longValue();
     }
 

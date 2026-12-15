@@ -58,6 +58,15 @@ class GestaoAcessoController {
         return convites.gerar(dados.empresaId(), dados.perfil());
     }
 
+    @PutMapping("/contas/{id}/responsavel")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void vincularResponsavel(@PathVariable long id, @Valid @RequestBody Responsavel dados) {
+        contas.vincularResponsavel(id, dados.responsavelId());
+    }
+
+    record Responsavel(@Positive(message = "Selecione um responsável válido.") Long responsavelId) {
+    }
+
     record Cadastro(@NotBlank(message = "Informe o login.")
             @Pattern(regexp = ContaService.FORMATO_LOGIN, message = "Use de 3 a 100 caracteres, sem espaços ou acentos. Você pode usar letras, números e os símbolos . _ -.")
             String login,

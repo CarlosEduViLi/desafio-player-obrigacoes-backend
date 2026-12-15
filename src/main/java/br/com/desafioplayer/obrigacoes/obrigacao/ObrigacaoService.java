@@ -33,6 +33,12 @@ public class ObrigacaoService {
             return repositorio.findAll(ordenacao).stream().map(ObrigacaoResposta::de).toList();
         }
         List<Long> empresasAutorizadas = acessos.listarEmpresas(autenticacao);
+        if (acessos.responsavel(autenticacao)) {
+            Long responsavelId = acessos.responsavelId(autenticacao);
+            return responsavelId == null || empresasAutorizadas.isEmpty() ? List.of()
+                    : repositorio.findAllByEmpresaIdInAndResponsavelId(empresasAutorizadas, responsavelId, ordenacao)
+                            .stream().map(ObrigacaoResposta::de).toList();
+        }
         return empresasAutorizadas.isEmpty() ? List.of()
                 : repositorio.findAllByEmpresaIdIn(empresasAutorizadas, ordenacao).stream().map(ObrigacaoResposta::de).toList();
     }
@@ -47,7 +53,7 @@ public class ObrigacaoService {
     public ObrigacaoResposta cadastrar(ObrigacaoDados dados, Authentication autenticacao) {
         verificarAcessoEmpresa(dados.empresaId(), autenticacao);
         empresas.validarParaAtribuicao(dados.empresaId());
-        usuarios.validarParaAtribuicao(dados.responsavelId());
+        usuarios.validarParaAtribuicao(dados.responsavelId(), dados.empresaId());
         Obrigacao obrigacao = new Obrigacao(dados.titulo(), dados.descricao(), dados.empresaId(), dados.responsavelId());
         return ObrigacaoResposta.de(repositorio.save(obrigacao));
     }
@@ -60,8 +66,8 @@ public class ObrigacaoService {
             verificarAcessoEmpresa(dados.empresaId(), autenticacao);
             empresas.validarParaAtribuicao(dados.empresaId());
         }
-        if (obrigacao.getResponsavelId() != dados.responsavelId()) {
-            usuarios.validarParaAtribuicao(dados.responsavelId());
+        if (obrigacao.getResponsavelId() != dados.responsavelId() || obrigacao.getEmpresaId() != dados.empresaId()) {
+            usuarios.validarParaAtribuicao(dados.responsavelId(), dados.empresaId());
         }
 
         obrigacao.atualizar(dados.titulo(), dados.descricao(), dados.empresaId(), dados.responsavelId());
@@ -87,7 +93,9 @@ public class ObrigacaoService {
     }
 
     private void verificarAcessoObrigacao(Obrigacao obrigacao, Authentication autenticacao) {
-        if (!acessos.podeAcessar(autenticacao, obrigacao.getEmpresaId())) {
+        if (!acessos.podeAcessar(autenticacao, obrigacao.getEmpresaId())
+                || (acessos.responsavel(autenticacao)
+                    && !Long.valueOf(obrigacao.getResponsavelId()).equals(acessos.responsavelId(autenticacao)))) {
             throw naoEncontrada(obrigacao.getId());
         }
     }
