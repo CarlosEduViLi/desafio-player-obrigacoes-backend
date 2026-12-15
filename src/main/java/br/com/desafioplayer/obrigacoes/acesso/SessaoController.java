@@ -63,9 +63,9 @@ class SessaoController {
     }
 
     record Cadastro(@NotBlank(message = "Informe o login.")
-            @Pattern(regexp = ContaService.FORMATO_LOGIN, message = "Use de 3 a 100 letras, números, pontos, hífens ou sublinhados.")
+            @Pattern(regexp = ContaService.FORMATO_LOGIN, message = "Use de 3 a 100 caracteres, sem espaços ou acentos. Você pode usar letras, números e os símbolos . _ -.")
             String login,
-            @NotNull(message = "Informe a senha.") @Size(max = 72, message = "A senha deve ter até 72 caracteres.")
+            @NotNull(message = "Informe a senha.") @Size(max = 72, message = "Esta senha é muito longa. Escolha uma senha mais curta.")
             String senha,
             @NotNull(message = "Informe o perfil.") PerfilAcesso perfil) {
     }

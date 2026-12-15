@@ -54,7 +54,8 @@ public class Obrigacao {
 
     void alterarStatus(StatusObrigacao destino) {
         if (!status.permiteTransicaoPara(destino)) {
-            throw new ConflitoDeNegocioException("A transição de %s para %s não é permitida.".formatted(status, destino));
+            throw new ConflitoDeNegocioException(
+                    "Siga a ordem Pendente, Em andamento e Concluída. Após a conclusão, o status é definitivo.");
         }
         status = destino;
     }

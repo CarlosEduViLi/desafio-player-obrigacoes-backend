@@ -3,6 +3,7 @@ package br.com.desafioplayer.obrigacoes.anexo;
 import br.com.desafioplayer.obrigacoes.erro.DadosInvalidosException;
 import br.com.desafioplayer.obrigacoes.erro.RecursoNaoEncontradoException;
 import br.com.desafioplayer.obrigacoes.obrigacao.ObrigacaoService;
+import br.com.desafioplayer.obrigacoes.validacao.ValidacaoTexto;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.core.io.Resource;
@@ -71,6 +72,7 @@ class AnexoService {
                 || nome.chars().anyMatch(Character::isISOControl)) {
             throw new DadosInvalidosException("Informe um nome de arquivo válido com até 255 caracteres.");
         }
+        ValidacaoTexto.exigirSemEmojis(nome, "Renomeie o arquivo e remova os emojis antes de enviar.");
         return nome;
     }
 

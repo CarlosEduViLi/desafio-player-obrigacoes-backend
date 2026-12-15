@@ -3,6 +3,7 @@ package br.com.desafioplayer.obrigacoes.acesso;
 import br.com.desafioplayer.obrigacoes.erro.ConflitoDeNegocioException;
 import br.com.desafioplayer.obrigacoes.erro.DadosInvalidosException;
 import br.com.desafioplayer.obrigacoes.erro.RecursoNaoEncontradoException;
+import br.com.desafioplayer.obrigacoes.validacao.ValidacaoTexto;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.List;
@@ -147,8 +148,12 @@ class ContaService implements UserDetailsService, ApplicationRunner {
     }
 
     private String codificarSenha(String senha) {
-        if (senha.codePointCount(0, senha.length()) < 12 || senha.getBytes(StandardCharsets.UTF_8).length > 72) {
-            throw new DadosInvalidosException("A senha deve ter pelo menos 12 caracteres e até 72 bytes em UTF-8.");
+        ValidacaoTexto.exigirSemEmojis(senha, "Use uma senha sem emojis.");
+        if (senha.codePointCount(0, senha.length()) < 12) {
+            throw new DadosInvalidosException("Use pelo menos 12 caracteres na senha.");
+        }
+        if (senha.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new DadosInvalidosException("Esta senha é muito longa. Escolha uma senha mais curta.");
         }
         return senhas.encode(senha);
     }

@@ -3,6 +3,7 @@ package br.com.desafioplayer.obrigacoes.usuario;
 import br.com.desafioplayer.obrigacoes.cadastro.SituacaoCadastro;
 import br.com.desafioplayer.obrigacoes.erro.ConflitoDeNegocioException;
 import br.com.desafioplayer.obrigacoes.erro.RecursoNaoEncontradoException;
+import br.com.desafioplayer.obrigacoes.validacao.ValidacaoTexto;
 import java.util.List;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -29,12 +30,14 @@ public class UsuarioService {
 
     @Transactional
     public UsuarioResposta cadastrar(String nome, SituacaoCadastro situacao) {
+        ValidacaoTexto.exigirSemEmojis(nome, "Use um nome de responsável sem emojis.");
         SituacaoCadastro situacaoInicial = situacao == null ? SituacaoCadastro.INATIVO : situacao;
         return UsuarioResposta.de(repositorio.save(new Usuario(nome, situacaoInicial)));
     }
 
     @Transactional
     public UsuarioResposta editar(long id, String nome, SituacaoCadastro situacao) {
+        ValidacaoTexto.exigirSemEmojis(nome, "Use um nome de responsável sem emojis.");
         Usuario usuario = buscarUsuario(id);
         usuario.atualizar(nome, situacao);
         return UsuarioResposta.de(usuario);

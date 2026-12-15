@@ -4,6 +4,7 @@ import br.com.desafioplayer.obrigacoes.acesso.AcessoEmpresas;
 import br.com.desafioplayer.obrigacoes.cadastro.SituacaoCadastro;
 import br.com.desafioplayer.obrigacoes.erro.ConflitoDeNegocioException;
 import br.com.desafioplayer.obrigacoes.erro.RecursoNaoEncontradoException;
+import br.com.desafioplayer.obrigacoes.validacao.ValidacaoTexto;
 import java.util.List;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.core.Authentication;
@@ -42,12 +43,14 @@ public class EmpresaService {
 
     @Transactional
     public EmpresaResposta cadastrar(String nome, SituacaoCadastro situacao) {
+        ValidacaoTexto.exigirSemEmojis(nome, "Use um nome de empresa sem emojis.");
         SituacaoCadastro situacaoInicial = situacao == null ? SituacaoCadastro.INATIVO : situacao;
         return EmpresaResposta.de(repositorio.save(new Empresa(nome, situacaoInicial)));
     }
 
     @Transactional
     public EmpresaResposta editar(long id, String nome, SituacaoCadastro situacao) {
+        ValidacaoTexto.exigirSemEmojis(nome, "Use um nome de empresa sem emojis.");
         Empresa empresa = buscarEmpresa(id);
         empresa.atualizar(nome, situacao);
         return EmpresaResposta.de(empresa);

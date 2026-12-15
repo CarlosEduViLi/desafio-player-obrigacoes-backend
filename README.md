@@ -27,6 +27,8 @@ O `.env` fica fora do Git. O volume `mysql_data` guarda os registros, e `anexos_
 
 O administrador gerencia empresas, responsáveis e contas de funcionários e gestores. O funcionário com vínculo consulta os responsáveis da equipe e cadastra, consulta, edita e muda o status de obrigações nas empresas autorizadas. O gestor consulta os dados da empresa liberada. O cadastro de um responsável pode existir independentemente de uma conta de acesso.
 
+Senhas e nomes de empresas, responsáveis e arquivos anexados rejeitam emojis nas operações de cadastro e edição. Títulos e descrições das obrigações aceitam emojis. A validação é aplicada nos serviços do backend, inclusive para chamadas diretas à API. A identificação usa as [propriedades Unicode disponíveis no Java 21](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Character.html#isExtendedPictographic(int)).
+
 As rotas de negócio usam uma sessão. No PowerShell, obtenha o token CSRF, entre com as credenciais do `.env` e atualize o token após a autenticação.
 
 ```powershell

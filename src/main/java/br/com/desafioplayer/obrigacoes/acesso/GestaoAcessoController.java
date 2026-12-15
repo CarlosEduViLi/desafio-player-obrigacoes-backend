@@ -58,13 +58,20 @@ class GestaoAcessoController {
         return convites.gerar(dados.empresaId(), dados.perfil());
     }
 
-    record Cadastro(@NotBlank @Pattern(regexp = ContaService.FORMATO_LOGIN) String login,
-            @NotNull @Size(max = 72) String senha, @NotNull PerfilAcesso perfil) {
+    record Cadastro(@NotBlank(message = "Informe o login.")
+            @Pattern(regexp = ContaService.FORMATO_LOGIN, message = "Use de 3 a 100 caracteres, sem espaços ou acentos. Você pode usar letras, números e os símbolos . _ -.")
+            String login,
+            @NotNull(message = "Informe a senha.")
+            @Size(max = 72, message = "Esta senha é muito longa. Escolha uma senha mais curta.")
+            String senha,
+            @NotNull(message = "Escolha o perfil da conta.") PerfilAcesso perfil) {
     }
 
-    record Situacao(@NotNull Boolean ativa) {
+    record Situacao(@NotNull(message = "Informe se a conta deve ficar ativa ou inativa.") Boolean ativa) {
     }
 
-    record NovoConvite(@NotNull @Positive Long empresaId, @NotNull PerfilAcesso perfil) {
+    record NovoConvite(@NotNull(message = "Escolha a empresa.")
+            @Positive(message = "Selecione uma empresa válida.") Long empresaId,
+            @NotNull(message = "Escolha o perfil do convite.") PerfilAcesso perfil) {
     }
 }

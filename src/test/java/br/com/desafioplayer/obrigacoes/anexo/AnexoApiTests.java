@@ -155,6 +155,18 @@ class AnexoApiTests {
                 .andExpect(status().isNotFound());
     }
 
+    @Test
+    void rejeitaNomeDeArquivoComEmojiAntesDeGravarOAnexo() throws Exception {
+        for (String nome : new String[]{"documento😀.pdf", "recibo🇧🇷.txt", "nota1️⃣.txt"}) {
+            mvc.perform(multipart(rotaAnexos(obrigacaoA)).file(arquivo(nome, new byte[]{1})).with(csrf()))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value("Renomeie o arquivo e remova os emojis antes de enviar."));
+        }
+        mvc.perform(get(rotaAnexos(obrigacaoA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
     private String enviar(long obrigacaoId, String nome, byte[] conteudo) throws Exception {
         return mvc.perform(multipart(rotaAnexos(obrigacaoId)).file(arquivo(nome, conteudo)).with(csrf()))
                 .andExpect(status().isCreated())

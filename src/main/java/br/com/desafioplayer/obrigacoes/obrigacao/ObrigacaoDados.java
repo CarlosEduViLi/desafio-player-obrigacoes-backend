@@ -12,9 +12,9 @@ public record ObrigacaoDados(
         @Size(max = 2000, message = "A descrição deve ter até 2000 caracteres.")
         String descricao,
         @NotNull(message = "Informe a empresa.")
-        @Positive(message = "Informe um ID de empresa válido.")
+        @Positive(message = "Selecione uma empresa válida.")
         Long empresaId,
         @NotNull(message = "Informe o responsável.")
-        @Positive(message = "Informe um ID de responsável válido.")
+        @Positive(message = "Selecione um responsável válido.")
         Long responsavelId) {
 }

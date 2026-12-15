@@ -51,17 +51,17 @@ class ApiExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ProblemDetail jsonInvalido() {
         return ProblemDetail.forStatusAndDetail(
-                HttpStatus.BAD_REQUEST, "Confira o formato do JSON e os valores informados.");
+                HttpStatus.BAD_REQUEST, "Não foi possível processar os dados enviados. Confira os campos e tente novamente.");
     }
 
     @ExceptionHandler(MissingServletRequestPartException.class)
     ProblemDetail arquivoAusente() {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Envie o arquivo no campo 'arquivo'.");
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Selecione um arquivo para enviar.");
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     ProblemDetail arquivoMuitoGrande() {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.CONTENT_TOO_LARGE, "O envio excede o limite configurado.");
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONTENT_TOO_LARGE, "O envio é muito grande. Escolha arquivos menores e tente novamente.");
     }
 
     @ExceptionHandler(UncheckedIOException.class)
