@@ -51,9 +51,9 @@ class PermissoesGestaoApiTests {
         contas.criarContaResponsavel(responsavelA, "responsavel.escopo", "SenhaDeTeste123!");
         var autenticacao = UsernamePasswordAuthenticationToken.authenticated("admin.escopo", null,
                 AuthorityUtils.createAuthorityList("ROLE_ADMINISTRADOR"));
-        obrigacaoA = obrigacoes.cadastrar(new ObrigacaoDados("Minha obrigação", null, empresaA, responsavelA), autenticacao).id();
-        obrigacaoOutroA = obrigacoes.cadastrar(new ObrigacaoDados("Outra pessoa", null, empresaA, outroA), autenticacao).id();
-        obrigacaoB = obrigacoes.cadastrar(new ObrigacaoDados("Outra empresa", null, empresaB, responsavelB), autenticacao).id();
+        obrigacaoA = obrigacoes.cadastrar(new ObrigacaoDados("Minha obrigação", null, empresaA, responsavelA, java.time.LocalDate.of(2026, 12, 20)), autenticacao).id();
+        obrigacaoOutroA = obrigacoes.cadastrar(new ObrigacaoDados("Outra pessoa", null, empresaA, outroA, java.time.LocalDate.of(2026, 12, 20)), autenticacao).id();
+        obrigacaoB = obrigacoes.cadastrar(new ObrigacaoDados("Outra empresa", null, empresaB, responsavelB, java.time.LocalDate.of(2026, 12, 20)), autenticacao).id();
     }
 
     @Test
@@ -164,7 +164,7 @@ class PermissoesGestaoApiTests {
     }
 
     private String obrigacao(long empresa, long pessoa) {
-        return "{\"titulo\":\"Obrigação de teste\",\"empresaId\":%d,\"responsavelId\":%d}".formatted(empresa, pessoa);
+        return "{\"titulo\":\"Obrigação de teste\",\"empresaId\":%d,\"responsavelId\":%d,\"dataVencimento\":\"2026-12-20\"}".formatted(empresa, pessoa);
     }
 
     private MockMultipartFile arquivo() {

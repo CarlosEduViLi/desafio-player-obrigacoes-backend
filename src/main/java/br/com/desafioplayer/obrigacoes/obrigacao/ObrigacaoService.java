@@ -3,6 +3,7 @@ package br.com.desafioplayer.obrigacoes.obrigacao;
 import br.com.desafioplayer.obrigacoes.acesso.AcessoEmpresas;
 import br.com.desafioplayer.obrigacoes.empresa.EmpresaService;
 import br.com.desafioplayer.obrigacoes.erro.RecursoNaoEncontradoException;
+import br.com.desafioplayer.obrigacoes.erro.DadosInvalidosException;
 import br.com.desafioplayer.obrigacoes.usuario.UsuarioService;
 import java.util.List;
 import org.springframework.data.domain.Sort;
@@ -54,7 +55,10 @@ public class ObrigacaoService {
         verificarAcessoEmpresa(dados.empresaId(), autenticacao);
         empresas.validarParaAtribuicao(dados.empresaId());
         usuarios.validarParaAtribuicao(dados.responsavelId(), dados.empresaId());
-        Obrigacao obrigacao = new Obrigacao(dados.titulo(), dados.descricao(), dados.empresaId(), dados.responsavelId());
+        if (dados.dataVencimento() == null) {
+            throw new DadosInvalidosException("Informe a data de vencimento.");
+        }
+        Obrigacao obrigacao = new Obrigacao(dados.titulo(), dados.descricao(), dados.empresaId(), dados.responsavelId(), dados.dataVencimento());
         return ObrigacaoResposta.de(repositorio.save(obrigacao));
     }
 
@@ -70,7 +74,8 @@ public class ObrigacaoService {
             usuarios.validarParaAtribuicao(dados.responsavelId(), dados.empresaId());
         }
 
-        obrigacao.atualizar(dados.titulo(), dados.descricao(), dados.empresaId(), dados.responsavelId());
+        obrigacao.atualizar(dados.titulo(), dados.descricao(), dados.empresaId(), dados.responsavelId(),
+                dados.dataVencimento() == null ? obrigacao.getDataVencimento() : dados.dataVencimento());
         return ObrigacaoResposta.de(obrigacao);
     }
 

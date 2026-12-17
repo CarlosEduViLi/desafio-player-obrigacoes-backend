@@ -71,8 +71,8 @@ class AcessoApiTests {
         empresaA = empresas.cadastrar("Empresa A de teste", ATIVO).id();
         empresaB = empresas.cadastrar("Empresa B de teste", ATIVO).id();
         responsavel = usuarios.cadastrar("Responsável de teste de acesso", ATIVO, java.util.Set.of(empresaA, empresaB)).id();
-        obrigacaoA = obrigacoes.cadastrar(new ObrigacaoDados("Obrigação A", null, empresaA, responsavel), administrador).id();
-        obrigacaoB = obrigacoes.cadastrar(new ObrigacaoDados("Obrigação B", null, empresaB, responsavel), administrador).id();
+        obrigacaoA = obrigacoes.cadastrar(new ObrigacaoDados("Obrigação A", null, empresaA, responsavel, java.time.LocalDate.of(2026, 12, 20)), administrador).id();
+        obrigacaoB = obrigacoes.cadastrar(new ObrigacaoDados("Obrigação B", null, empresaB, responsavel, java.time.LocalDate.of(2026, 12, 20)), administrador).id();
     }
 
     @Test
@@ -302,7 +302,7 @@ class AcessoApiTests {
 
     private String dadosObrigacao(long empresaId) {
         return """
-                {"titulo":"Título editado","empresaId":%d,"responsavelId":%d}
+                {"titulo":"Título editado","empresaId":%d,"responsavelId":%d,"dataVencimento":"2026-12-20"}
                 """.formatted(empresaId, responsavel);
     }
 }

@@ -160,11 +160,11 @@ Invoke-Api Get $usuarioRota
 | --- | --- | --- |
 | `GET` | `/api/obrigacoes` | Lista as obrigações e os IDs da empresa e do responsável. |
 | `GET` | `/api/obrigacoes/{id}` | Consulta uma obrigação pelo ID. |
-| `POST` | `/api/obrigacoes` | Cadastra com status `PENDENTE`. Requer empresa e responsável ativos. |
-| `PUT` | `/api/obrigacoes/{id}` | Edita título, descrição e vínculos. Valida os vínculos que forem trocados. |
+| `POST` | `/api/obrigacoes` | Cadastra com status `PENDENTE`. Requer empresa e responsável ativos e data de vencimento. |
+| `PUT` | `/api/obrigacoes/{id}` | Edita título, descrição, vínculos e vencimento. Valida os vínculos que forem trocados. |
 | `PATCH` | `/api/obrigacoes/{id}/status` | Recebe o novo status e avança uma etapa no fluxo permitido. |
 
-Envie `titulo`, `empresaId` e `responsavelId` no cadastro e na edição. O campo `descricao` é opcional. O responsável deve estar ativo e vinculado à empresa escolhida. O exemplo abaixo cria uma empresa, um responsável e uma obrigação para demonstração.
+Envie `titulo`, `empresaId` e `responsavelId` no cadastro e na edição. O campo `descricao` é opcional. No cadastro, `dataVencimento` é obrigatório. O responsável deve estar ativo e vinculado à empresa escolhida. O exemplo abaixo cria uma empresa, um responsável e uma obrigação para demonstração.
 
 ```powershell
 $empresa = Invoke-Api Post '/empresas' @{ nome = 'Empresa de demonstração'; situacao = 'ATIVO' }
@@ -173,6 +173,7 @@ $obrigacao = Invoke-Api Post '/obrigacoes' @{
     titulo = 'Entregar relatório mensal'
     empresaId = $empresa.id
     responsavelId = $responsavel.id
+    dataVencimento = '2026-12-20'
 }
 $statusRota = "/obrigacoes/$($obrigacao.id)/status"
 
@@ -181,6 +182,19 @@ Invoke-Api Patch $statusRota @{ status = 'CONCLUIDA' }
 ```
 
 O fluxo permitido é `PENDENTE → EM_ANDAMENTO → CONCLUIDA`. Uma transição fora dessa ordem ou uma tentativa de usar um cadastro inativo em um novo vínculo retorna HTTP `409`. A inativação de uma empresa ou de um usuário mantém os vínculos existentes. As chaves estrangeiras protegem esses vínculos contra exclusões no banco.
+
+### Data de vencimento e registros anteriores
+
+- `dataVencimento` é uma data de calendário no formato `yyyy-MM-dd`, sem hora ou fuso. São aceitas datas passadas, de hoje e futuras, entre os anos 1000 e 9999, compatíveis com o campo `DATE` do MySQL.
+- No POST, campo ausente ou `null` retorna `400` com a mensagem “Informe a data de vencimento.” Formatos diferentes, dias inexistentes, números e arrays também retornam `400`; a leitura estrita é aplicada somente a esse campo.
+- No PUT, uma data válida substitui a anterior. Campo ausente ou `null` preserva o vencimento existente. A edição de outros dados de uma obrigação antiga sem prazo continua permitida e pode acrescentar uma data quando ela for conhecida. Esta versão não oferece remoção de vencimento.
+- A leitura devolve a data como texto ou `null`. O PATCH de status recebe somente `status` e preserva a data.
+- A V10 adiciona `obrigacoes.data_vencimento DATE NULL` sem preencher o histórico. As migrations anteriores permanecem intactas. Código anterior não deve ser tratado como rollback da migration.
+- Uma obrigação concluída continua permitindo edição de dados, inclusive da data. Seu status permanece definitivo. “Vencida” é um indicador apresentado pela interface e não constitui um novo status de negócio.
+
+As versões de backend e frontend com vencimento devem ser entregues em conjunto: a criação na API passa a exigir a data. O cliente atualizado mantém leitura compatível com respostas antigas sem a chave de vencimento.
+
+A validação está descrita em [QA de vencimento](docs/qa-vencimento.md), incluindo banco novo, atualização de V9 para V10 com documentos existentes e restrições de acesso.
 
 ## Testar anexos
 
@@ -232,7 +246,7 @@ try {
 
 Crie o banco de testes e conceda acesso ao usuário antes do comando. Se o MySQL estiver em contêiner sem porta publicada, execute o Maven na mesma rede Docker e use o nome do serviço como host. O CI já configura seu próprio MySQL para esse fluxo.
 
-Os 37 testes atuais cobrem cadastros, transições de status, inativos, histórico, anexos, sessão, CSRF, revogação de acesso, responsáveis por empresa e permissões de cada perfil. Há cobertura para URLs de outras empresas, obrigações atribuídas a outra pessoa e contas sem responsável associado.
+Os 59 testes atuais cobrem cadastros, transições de status, inativos, histórico, anexos, sessão, CSRF, revogação de acesso, responsáveis por empresa e permissões de cada perfil. Há cobertura para URLs de outras empresas, obrigações atribuídas a outra pessoa e contas sem responsável associado. Os testes de vencimento incluem ausência e nulidade no cadastro/edição, datas inválidas e coerções, registros legados, persistência e preservação da data nas transições de status.
 
 ## Decisões arquiteturais
 
