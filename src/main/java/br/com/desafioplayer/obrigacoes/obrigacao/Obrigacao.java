@@ -9,6 +9,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.time.LocalDate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -37,19 +38,23 @@ public class Obrigacao {
     @Column(name = "responsavel_id", nullable = false)
     private long responsavelId;
 
+    @Column(name = "data_vencimento")
+    private LocalDate dataVencimento;
+
     protected Obrigacao() {
     }
 
-    Obrigacao(String titulo, String descricao, long empresaId, long responsavelId) {
-        atualizar(titulo, descricao, empresaId, responsavelId);
+    Obrigacao(String titulo, String descricao, long empresaId, long responsavelId, LocalDate dataVencimento) {
+        atualizar(titulo, descricao, empresaId, responsavelId, dataVencimento);
         this.status = StatusObrigacao.PENDENTE;
     }
 
-    void atualizar(String titulo, String descricao, long empresaId, long responsavelId) {
+    void atualizar(String titulo, String descricao, long empresaId, long responsavelId, LocalDate dataVencimento) {
         this.titulo = titulo.strip();
         this.descricao = descricao;
         this.empresaId = empresaId;
         this.responsavelId = responsavelId;
+        this.dataVencimento = dataVencimento;
     }
 
     void alterarStatus(StatusObrigacao destino) {
@@ -82,5 +87,9 @@ public class Obrigacao {
 
     long getResponsavelId() {
         return responsavelId;
+    }
+
+    LocalDate getDataVencimento() {
+        return dataVencimento;
     }
 }

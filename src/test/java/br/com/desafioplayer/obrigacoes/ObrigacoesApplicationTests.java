@@ -30,4 +30,15 @@ class ObrigacoesApplicationTests {
 		assertThat(tabelasEmpresas).isEqualTo(1);
 	}
 
+	@Test
+	void aplicaVencimentoOpcionalSemPreencherOHistorico() {
+		Integer migration = jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history WHERE version = '10' AND success = 1", Integer.class);
+		String permiteNulo = jdbc.queryForObject("""
+				SELECT is_nullable FROM information_schema.columns
+				WHERE table_schema = DATABASE() AND table_name = 'obrigacoes' AND column_name = 'data_vencimento'
+				""", String.class);
+		assertThat(migration).isEqualTo(1);
+		assertThat(permiteNulo).isEqualTo("YES");
+	}
+
 }

@@ -73,8 +73,8 @@ class AnexoApiTests {
         empresaA = empresas.cadastrar("Empresa A de anexos", ATIVO).id();
         long empresaB = empresas.cadastrar("Empresa B de anexos", ATIVO).id();
         responsavelId = usuarios.cadastrar("Responsável de anexos", ATIVO, java.util.Set.of(empresaA, empresaB)).id();
-        obrigacaoA = obrigacoes.cadastrar(new ObrigacaoDados("Obrigação A", null, empresaA, responsavelId), administrador).id();
-        obrigacaoB = obrigacoes.cadastrar(new ObrigacaoDados("Obrigação B", null, empresaB, responsavelId), administrador).id();
+        obrigacaoA = obrigacoes.cadastrar(new ObrigacaoDados("Obrigação A", null, empresaA, responsavelId, java.time.LocalDate.of(2026, 12, 20)), administrador).id();
+        obrigacaoB = obrigacoes.cadastrar(new ObrigacaoDados("Obrigação B", null, empresaB, responsavelId, java.time.LocalDate.of(2026, 12, 20)), administrador).id();
     }
 
     @Test

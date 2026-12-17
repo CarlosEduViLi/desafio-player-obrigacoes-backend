@@ -4,6 +4,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 public record ObrigacaoDados(
         @NotBlank(message = "Informe o título da obrigação.")
@@ -16,5 +18,7 @@ public record ObrigacaoDados(
         Long empresaId,
         @NotNull(message = "Informe o responsável.")
         @Positive(message = "Selecione um responsável válido.")
-        Long responsavelId) {
+        Long responsavelId,
+        @JsonDeserialize(using = DataVencimentoDeserializer.class)
+        LocalDate dataVencimento) {
 }

@@ -78,7 +78,7 @@ class ValidacaoTextoApiTests {
         long responsavel = usuarios.cadastrar("Responsável de teste", SituacaoCadastro.ATIVO, java.util.Set.of(empresa)).id();
         String dados = """
                 {"titulo":"Conferir documentos 📋","descricao":"Aguardando retorno ✅",
-                 "empresaId":%d,"responsavelId":%d}
+                 "empresaId":%d,"responsavelId":%d,"dataVencimento":"2026-12-20"}
                 """.formatted(empresa, responsavel);
         mvc.perform(post("/api/obrigacoes").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(dados))
                 .andExpect(status().isCreated())

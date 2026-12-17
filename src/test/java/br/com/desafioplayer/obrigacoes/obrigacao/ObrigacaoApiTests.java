@@ -15,10 +15,14 @@ import br.com.desafioplayer.obrigacoes.empresa.EmpresaService;
 import br.com.desafioplayer.obrigacoes.usuario.UsuarioService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -40,6 +44,9 @@ class ObrigacaoApiTests {
 
     @Autowired
     private UsuarioService usuarios;
+
+    @Autowired
+    private JdbcClient banco;
 
     private long empresaId;
     private long responsavelId;
@@ -157,6 +164,100 @@ class ObrigacaoApiTests {
                 .andExpect(jsonPath("$.campos.responsavelId").exists());
     }
 
+    @Test
+    void exigeVencimentoApenasNoCadastroSemInventarUmaData() throws Exception {
+        long quantidade = quantidadeObrigacoes();
+        for (String campo : new String[]{"", ",\"dataVencimento\":null"}) {
+            mvc.perform(post(OBRIGACOES).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                            .content(dadosSemPrazo() + campo + "}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value("Informe a data de vencimento."));
+        }
+        org.assertj.core.api.Assertions.assertThat(quantidadeObrigacoes()).isEqualTo(quantidade);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"2026-02-30\"", "\"2025-02-29\"", "\"2026-13-01\"", "\"20/12/2026\"",
+            "\"2026-2-03\"", "\"2026-12-20T00:00:00Z\"", "\" 2026-12-20 \"", "\"\"",
+            "20261220", "[2026,12,20]", "{}", "true", "\"0000-01-01\"", "\"0999-12-31\""})
+    void rejeitaDatasInvalidasECoercoesNoCadastroENaEdicao(String valorJson) throws Exception {
+        String endereco = cadastrarPendente();
+        long quantidade = quantidadeObrigacoes();
+        String corpo = dadosSemPrazo() + ",\"dataVencimento\":" + valorJson + "}";
+        mvc.perform(post(OBRIGACOES).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(corpo))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put(endereco).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(corpo))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(endereco)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.dataVencimento").value("2026-12-20"));
+        org.assertj.core.api.Assertions.assertThat(quantidadeObrigacoes()).isEqualTo(quantidade);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-12-16", "2026-12-18", "2026-12-20", "2024-02-29"})
+    void persisteDataDeCalendarioSemFusoEAceitaVencimentoPassado(String data) throws Exception {
+        String endereco = mvc.perform(post(OBRIGACOES).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(dadosSemPrazo() + ",\"dataVencimento\":\"" + data + "\"}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("PENDENTE"))
+                .andExpect(jsonPath("$.dataVencimento").value(data))
+                .andReturn().getResponse().getHeader("Location");
+        mvc.perform(get(endereco)).andExpect(status().isOk()).andExpect(jsonPath("$.dataVencimento").value(data));
+        mvc.perform(get(OBRIGACOES)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.dataVencimento == '%s')]".formatted(data)).isNotEmpty());
+        alterarStatus(endereco, "EM_ANDAMENTO").andExpect(status().isOk())
+                .andExpect(jsonPath("$.dataVencimento").value(data));
+        alterarStatus(endereco, "CONCLUIDA").andExpect(status().isOk())
+                .andExpect(jsonPath("$.dataVencimento").value(data));
+        alterarStatus(endereco, "PENDENTE").andExpect(status().isConflict());
+        mvc.perform(get(endereco)).andExpect(jsonPath("$.dataVencimento").value(data));
+    }
+
+    @Test
+    void editaPrazoEPreservaQuandoCampoEstaAusenteOuNuloInclusiveNaConcluida() throws Exception {
+        String endereco = cadastrarPendente();
+        mvc.perform(put(endereco).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(dadosSemPrazo() + ",\"dataVencimento\":\"2027-01-10\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.dataVencimento").value("2027-01-10"));
+        for (String campo : new String[]{"", ",\"dataVencimento\":null"}) {
+            mvc.perform(put(endereco).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                            .content(dadosSemPrazo() + campo + "}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.dataVencimento").value("2027-01-10"));
+        }
+        alterarStatus(endereco, "EM_ANDAMENTO").andExpect(status().isOk());
+        alterarStatus(endereco, "CONCLUIDA").andExpect(status().isOk());
+        mvc.perform(put(endereco).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(dadosSemPrazo() + ",\"dataVencimento\":\"2027-02-10\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.dataVencimento").value("2027-02-10"))
+                .andExpect(jsonPath("$.status").value("CONCLUIDA"));
+    }
+
+    @Test
+    void consultaEEditaLegadoSemPrazoEAtribuiDataQuandoConhecida() throws Exception {
+        GeneratedKeyHolder chave = new GeneratedKeyHolder();
+        banco.sql("""
+                INSERT INTO obrigacoes (titulo, status, empresa_id, responsavel_id)
+                VALUES ('Obrigação legada', 'PENDENTE', :empresa, :responsavel)
+                """).param("empresa", empresaId).param("responsavel", responsavelId).update(chave, "id");
+        String endereco = OBRIGACOES + "/" + chave.getKey().longValue();
+        mvc.perform(get(endereco)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.dataVencimento").value(org.hamcrest.Matchers.nullValue()));
+        mvc.perform(put(endereco).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(dadosSemPrazo() + "}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.dataVencimento").value(org.hamcrest.Matchers.nullValue()));
+        mvc.perform(put(endereco).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(dadosSemPrazo() + ",\"dataVencimento\":\"2026-12-21\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.dataVencimento").value("2026-12-21"));
+        mvc.perform(get(endereco)).andExpect(jsonPath("$.dataVencimento").value("2026-12-21"));
+    }
+
+    private long quantidadeObrigacoes() {
+        return banco.sql("SELECT COUNT(*) FROM obrigacoes").query(Long.class).single();
+    }
+
+    private String dadosSemPrazo() {
+        return "{\"titulo\":\"Obrigação com prazo\",\"descricao\":\"Descrição atualizada\",\"empresaId\":%d,\"responsavelId\":%d"
+                .formatted(empresaId, responsavelId);
+    }
+
     private String cadastrarPendente() throws Exception {
         return cadastrarComVinculos(empresaId, responsavelId)
                 .andExpect(status().isCreated())
@@ -183,7 +284,7 @@ class ObrigacaoApiTests {
 
     private String dados(String titulo, long empresa, long responsavel) {
         return """
-                {"titulo":"%s","descricao":"Descrição de teste","empresaId":%d,"responsavelId":%d}
+                {"titulo":"%s","descricao":"Descrição de teste","empresaId":%d,"responsavelId":%d,"dataVencimento":"2026-12-20"}
                 """.formatted(titulo, empresa, responsavel);
     }
 }
